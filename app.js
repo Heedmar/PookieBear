@@ -165,6 +165,7 @@ async function fetchRows() {
 let refreshing = false;
 let refreshAgain = false;
 async function refreshAll() {
+  if (!signedIn()) return;
   if (refreshing) { refreshAgain = true; return; }
   refreshing = true;
   do {
@@ -190,12 +191,143 @@ function scheduleRefresh() { clearTimeout(refreshTimer); refreshTimer = setTimeo
 
 // Live updates: when one of you changes the list, the other phone updates by itself.
 // (Needs Realtime turned on for the watchlist table in Supabase; harmless if it isn't.)
-if (!DEMO && sb && sb.channel) {
+// Starts only once signed in, so it carries your sign-in through the database's access rules.
+let live = null;
+function startLive() {
+  if (DEMO || live || !sb || !sb.channel) return;
   try {
-    sb.channel('watchlist-live')
+    live = sb.channel('watchlist-live')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'watchlist' }, scheduleRefresh)
       .subscribe();
   } catch (e) { console.warn('Realtime unavailable', e); }
+}
+function stopLive() {
+  if (!live) return;
+  try { sb.removeChannel(live); } catch (e) { /* ignore */ }
+  live = null;
+}
+
+// ============================================================
+//  Sign in (Supabase Auth, email + password)
+//  Accounts are created in the Supabase dashboard; there is no sign-up.
+//  ?demo skips this. ?demo&signin previews the screen (password "demo").
+// ============================================================
+const PREVIEW_GATE = DEMO && new URLSearchParams(location.search).has('signin');
+let session = null;
+const signedIn = () => (DEMO && !PREVIEW_GATE) || !!session;
+
+const Auth = {
+  async current() {
+    if (DEMO) return null;
+    if (!sb || !sb.auth) throw new Error('Supabase failed to load');
+    const { data } = await sb.auth.getSession();
+    return data ? data.session : null;
+  },
+  async signIn(email, password) {
+    if (DEMO) {
+      await new Promise((r) => setTimeout(r, 500));
+      return password === 'demo' ? { session: { user: { email } } } : { error: { message: 'Invalid login credentials' } };
+    }
+    if (!sb || !sb.auth) throw new Error('Supabase failed to load');
+    const { data, error } = await sb.auth.signInWithPassword({ email, password });
+    return { session: data && data.session, error };
+  },
+  async signOut() { if (!DEMO && sb && sb.auth) await sb.auth.signOut(); }
+};
+
+function whyFailed(e, fallback) {
+  const msg = String((e && (e.message || e.code)) || '');
+  if (!DEMO && !session) return 'You\'ve been signed out — sign in again.';
+  if (/row-level security|permission denied|42501|JWT/i.test(msg)) return 'This account doesn\'t have access to the list.';
+  return fallback;
+}
+
+function authMessage(error) {
+  const m = String((error && error.message) || '');
+  if (/invalid login credentials/i.test(m)) return 'That email or password isn\'t right.';
+  if (/email not confirmed/i.test(m)) return 'This account isn\'t confirmed yet. In Supabase, open Authentication → Users and confirm it.';
+  if (/rate limit|too many/i.test(m)) return 'Too many tries. Wait a minute and try again.';
+  if (/fetch|network|failed to load/i.test(m)) return 'Can\'t reach the server. Check your connection.';
+  return 'Couldn\'t sign in. ' + m;
+}
+
+function showGate() {
+  const gate = $('#gate');
+  gate.hidden = false;
+  $('#account').hidden = true;
+  gsap.fromTo(gate, { autoAlpha: 0 }, { autoAlpha: 1, duration: M(0.4) });
+  gsap.fromTo($$('.gate-card > *', gate), { autoAlpha: 0, y: 16 }, { autoAlpha: 1, y: 0, stagger: M(0.05), duration: M(0.5), ease: 'expo.out', clearProps: 'opacity,visibility,transform' });
+}
+function hideGate() {
+  const gate = $('#gate');
+  if (gate.hidden) return;
+  gsap.to(gate, { autoAlpha: 0, duration: M(0.45), ease: 'power2.in', onComplete: () => { gate.hidden = true; gsap.set(gate, { clearProps: 'all' }); } });
+}
+function setAccount() {
+  const email = (session && session.user && session.user.email) || (DEMO ? 'demo' : '');
+  const b = $('#account');
+  b.hidden = !email;
+  b.textContent = email.charAt(0) || '?';
+  b.setAttribute('aria-label', 'Signed in as ' + email + '. Tap to sign out.');
+}
+
+let started = false;
+function enterApp() {
+  hideGate();
+  setAccount();
+  startLive();
+  if (!started) { started = true; init(); } else refreshAll();
+}
+
+async function signOut() {
+  hideToast();
+  try { await Auth.signOut(); } catch (e) { console.warn(e); }
+  leaveApp();
+}
+function leaveApp() {
+  session = null;
+  stopLive();
+  state.queued = []; state.watched = []; state.pick = null;
+  try { renderAll(); } catch (e) { /* nothing to show */ }
+  $('#gate-pass').value = '';
+  showGate();
+}
+
+$('#gate-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const email = $('#gate-email').value.trim();
+  const password = $('#gate-pass').value;
+  const err = $('#gate-error');
+  err.classList.remove('show');
+  if (!email || !password) { err.textContent = 'Enter your email and password.'; err.classList.add('show'); return; }
+  const btn = $('#gate-btn');
+  btn.disabled = true; btn.classList.add('is-loading');
+  let res;
+  try { res = await Auth.signIn(email, password); } catch (x) { res = { error: x }; }
+  btn.disabled = false; btn.classList.remove('is-loading');
+  if (res.error || !res.session) {
+    err.textContent = authMessage(res.error);
+    err.classList.add('show');
+    gsap.fromTo('.gate-card', { x: -8 }, { x: 0, duration: M(0.5), ease: 'elastic.out(1, 0.3)' });
+    haptic(30);
+    return;
+  }
+  session = res.session;
+  $('#gate-pass').value = '';
+  haptic(10);
+  enterApp();
+});
+
+$('#account').addEventListener('click', () => {
+  const email = (session && session.user && session.user.email) || 'demo';
+  showToast('Signed in as ' + email, 'Sign out', signOut, 5000);
+});
+
+if (!DEMO && sb && sb.auth) {
+  sb.auth.onAuthStateChange((event, s) => {
+    if (event === 'SIGNED_OUT') { if (session) leaveApp(); return; }
+    if (s) session = s;
+  });
 }
 
 // ============================================================
@@ -415,7 +547,7 @@ async function addItem() {
     await refreshAll();
   } catch (e) {
     console.error(e);
-    showError('Could not add — check your connection.');
+    showError(whyFailed(e, 'Could not add — check your connection.'));
   } finally {
     btn.disabled = false;
     btn.classList.remove('is-loading');
@@ -452,7 +584,7 @@ async function commitPendingDelete() {
   } catch (e) {
     console.error(e);
     setSync('error');
-    showToast('Could not remove — check your connection');
+    showToast(whyFailed(e, 'Could not remove — check your connection'));
   }
   refreshAll();
 }
@@ -646,7 +778,7 @@ async function markWatched() {
   } catch (e) {
     console.error(e);
     btn.disabled = false;
-    showToast('Could not save — check your connection');
+    showToast(whyFailed(e, 'Could not save — check your connection'));
   }
 }
 
@@ -778,7 +910,7 @@ async function addFromDiscover(key, btn) {
   } catch (e) {
     console.error(e);
     btn.disabled = false;
-    showToast('Could not add — check your connection');
+    showToast(whyFailed(e, 'Could not add — check your connection'));
   }
 }
 
@@ -1013,5 +1145,12 @@ function init() {
     .add(() => moveIndicator(true));
 }
 
-if (document.fonts && document.fonts.ready) document.fonts.ready.then(init);
-else init();
+// Signed in already (this phone remembers you)? Straight in. Otherwise, the sign-in screen.
+async function boot() {
+  if (signedIn()) { enterApp(); return; }
+  try { session = await Auth.current(); } catch (e) { console.error(e); session = null; }
+  if (session) enterApp();
+  else { document.documentElement.classList.remove('js'); showGate(); }
+}
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(boot);
+else boot();

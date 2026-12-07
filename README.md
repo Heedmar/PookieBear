@@ -21,6 +21,15 @@ No build step: just `index.html`, `style.css` and `app.js`, hosted on GitHub Pag
 - **Motion**: GSAP (ScrollTrigger, SplitText, Flip) and Lenis smooth scrolling, loaded from CDNs. Respects the phone's "reduce motion" setting.
 - **Installable**: `manifest.json` and icons, so it can be added to the home screen.
 
+## Sign-in and privacy
+
+The list is private: you sign in with an email and password, and the database only lets two allowed accounts read or change it.
+
+- Accounts are created by hand in Supabase (**Authentication → Users → Add user**). Sign-ups are switched off, so nobody else can make one.
+- [`supabase/lock-down.sql`](supabase/lock-down.sql) sets the database rules. Put your real emails into it in the Supabase SQL editor only; they never go in this repo.
+- Each phone remembers its sign-in. Tap your initial in the top-right corner to sign out.
+- `?demo` still skips sign-in and uses sample data. `?demo&signin` previews the sign-in screen (password `demo`).
+
 ## Live sync between phones
 
 The app refreshes whenever you open it or switch tabs. For instant updates (her change shows up on your phone without touching anything), turn on Realtime for the table:

@@ -105,6 +105,62 @@ button { -webkit-user-select: none; user-select: none; }
 }
 .wordmark .dot { color: var(--gold); }
 
+.header-right { display: flex; align-items: center; gap: 8px; }
+.account {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 0;
+  background: var(--gold);
+  color: var(--gold-ink);
+  font-weight: 800;
+  font-size: 14px;
+  text-transform: uppercase;
+  cursor: pointer;
+  box-shadow: 0 0 0 2px var(--bg), 0 0 0 3px var(--gold-line);
+  position: relative;
+}
+.account::before { content: ""; position: absolute; inset: -5px; } /* 44px tap area */
+
+/* ---------- Sign in ---------- */
+.gate {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: calc(24px + var(--safe-top)) 22px calc(24px + var(--safe-bottom));
+  overflow-y: auto;
+  background:
+    radial-gradient(110% 60% at 50% -10%, rgba(232, 163, 61, 0.22), transparent 62%),
+    radial-gradient(70% 45% at 100% 105%, rgba(88, 160, 191, 0.12), transparent 70%),
+    var(--bg);
+}
+.gate-card { width: 100%; max-width: 380px; }
+.gate-mark { font-family: var(--display); font-size: 22px; letter-spacing: 0.14em; text-transform: uppercase; margin-bottom: 34px; }
+.gate-mark .dot { color: var(--gold); }
+.gate-title { font-family: var(--display); font-weight: 400; font-size: 64px; line-height: 0.95; text-transform: uppercase; margin: 0 0 26px; }
+.gate-title em { font-family: var(--serif); font-style: italic; text-transform: none; color: var(--gold-2); font-size: 0.82em; }
+.field { display: block; margin-bottom: 14px; }
+.field span { display: block; font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-3); margin: 0 0 7px 2px; }
+.field input {
+  width: 100%;
+  height: 54px;
+  padding: 0 16px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--line-2);
+  background: var(--surface);
+  font-size: 16px; /* 16px stops iPhone zooming in on focus */
+  color: var(--text);
+  -webkit-appearance: none;
+  appearance: none;
+}
+.field input:focus { outline: none; border-color: var(--gold-line); box-shadow: 0 0 0 4px var(--gold-soft); background: var(--surface-2); }
+.gate .error-text { margin: 0 2px 14px; font-size: 13.5px; }
+.gate .btn-xl { margin-top: 6px; }
+.gate-note { font-size: 12.5px; line-height: 1.6; color: var(--text-3); margin: 18px 2px 0; }
+
 .sync {
   display: inline-flex;
   align-items: center;
