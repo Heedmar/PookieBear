@@ -148,13 +148,16 @@ const sb = DEMO ? createDemoClient()
 
 function setSync(s) {
   const el = $('#sync');
+  if (!el) return; // an old cached index.html is paired with this script
   el.dataset.state = s;
   $('.sync-text', el).textContent = { syncing: 'Syncing…', synced: DEMO ? 'Demo mode' : 'Synced', error: 'Offline' }[s];
 }
 
 async function fetchRows() {
   if (!sb) throw new Error('Supabase failed to load');
-  const res = await sb.from('watchlist').select('*').order('created_at', { ascending: true });
+  // Never sit on "Syncing…" forever: give up after 15s and show Offline (tap to retry).
+  const timeout = new Promise((_, reject) => setTimeout(() => reject(new Error('Sync timed out')), 15000));
+  const res = await Promise.race([sb.from('watchlist').select('*').order('created_at', { ascending: true }), timeout]);
   if (res.error) throw res.error;
   return res.data || [];
 }
@@ -177,7 +180,7 @@ async function refreshAll() {
       console.error(e);
       setSync('error');
     }
-    renderAll();
+    try { renderAll(); } catch (e) { console.error('Render failed', e); }
   } while (refreshAgain);
   refreshing = false;
 }
