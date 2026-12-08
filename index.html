@@ -6,6 +6,7 @@
 <title>Watch Next</title>
 <meta name="theme-color" content="#0E1016">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Watch Next">
 <link rel="manifest" href="manifest.json">
@@ -15,32 +16,22 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://unpkg.com/lenis@1.3.30/dist/lenis.css">
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=5">
 <script>
   // Content starts hidden so the intro animation doesn't flash. Failsafe: show it anyway after 3s.
   setTimeout(function () { document.documentElement.classList.remove('js'); }, 3000);
 </script>
 </head>
-<body>
+<body class="on-gate">
 <div class="backdrop" aria-hidden="true"></div>
+<canvas id="silk" aria-hidden="true"></canvas>
 <div class="grain" aria-hidden="true"></div>
-
-<header class="app-header">
-  <div class="header-inner">
-    <div class="wordmark" id="wordmark">Watch<span class="dot">&middot;</span>Next</div>
-    <div class="header-right">
-      <button class="sync" id="sync" data-state="syncing" type="button" aria-label="Sync now">
-        <span class="sync-dot"></span><span class="sync-text">Syncing&hellip;</span>
-      </button>
-      <button class="account" id="account" type="button" aria-label="Account" hidden></button>
-    </div>
-  </div>
-</header>
+<div class="cursor-glow" aria-hidden="true"></div>
 
 <!-- SIGN IN (only the two accounts set up in Supabase can get in) -->
 <div class="gate" id="gate" hidden>
   <form class="gate-card" id="gate-form" novalidate>
-    <div class="gate-mark">Watch<span class="dot">&middot;</span>Next</div>
+    <div class="gate-mark" id="gate-mark">Watch<span class="dot">&middot;</span>Next</div>
     <p class="eyebrow">Our watchlist</p>
     <h1 class="gate-title">Sign <em>in</em></h1>
     <label class="field">
@@ -57,185 +48,196 @@
   </form>
 </div>
 
+<header class="app-top">
+  <div class="topbar-inner">
+    <div class="wordmark" id="wordmark">Watch<span>&middot;</span>Next</div>
+    <div class="top-right">
+      <button class="sync" id="sync" data-state="syncing" type="button" aria-label="Sync now">
+        <span class="sync-dot"></span><span class="sync-text">Syncing&hellip;</span>
+      </button>
+      <button class="me-btn" id="account" type="button" aria-label="Account" hidden><span class="avatar" id="me-avatar">?</span><span id="me-label"></span></button>
+    </div>
+  </div>
+</header>
+
 <main class="app" id="app">
 
-  <!-- ADD -->
-  <section id="screen-add" class="screen" data-screen="add" aria-label="Add">
-    <p class="eyebrow">Our watchlist</p>
-    <h1 class="screen-title">Add <em>something</em></h1>
-
-    <div class="reveal">
+  <!-- QUEUE -->
+  <section class="screen" id="screen-queue" data-screen="queue" aria-label="Queue">
+    <div class="wrap">
+      <p class="eyebrow">Our watchlist</p>
+      <h1 class="title">In the <em>queue</em></h1>
       <div class="search" id="search">
-        <span class="search-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><line x1="16.5" y1="16.5" x2="21" y2="21"/></svg>
-        </span>
-        <img class="search-thumb" id="search-thumb" alt="">
-        <input type="text" id="new-title" placeholder="Search a movie or show&hellip;" autocomplete="off" enterkeyhint="go" aria-label="Title" aria-autocomplete="list" aria-controls="title-suggestions">
-        <div class="suggestions" id="title-suggestions" role="listbox" data-lenis-prevent></div>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="16.5" y1="16.5" x2="21" y2="21"/></svg>
+        <input id="q" type="text" placeholder="Search a movie or show to add&hellip;" autocomplete="off" enterkeyhint="go" aria-label="Search titles">
+        <div class="suggestions" id="sugg" role="listbox" hidden data-lenis-prevent></div>
       </div>
-      <div class="row-fields">
-        <input type="text" id="new-genre" placeholder="Genre (optional)" autocomplete="off" aria-label="Genre">
-        <button class="btn btn-primary" id="add-btn" type="button">
-          <span class="btn-label">Add</span>
-        </button>
+      <div class="filters" id="queue-filter" data-lenis-prevent-horizontal></div>
+      <div class="tilt-chip" id="tilt-chip" hidden>
+        <button class="tilt-on" id="tilt-on" type="button"><span aria-hidden="true">&#10024;</span> Make the posters shimmer when you tilt your phone</button>
+        <button class="tilt-x" id="tilt-x" type="button" aria-label="Not now">&#10005;</button>
       </div>
-      <div class="error-text" id="add-error" role="alert"></div>
-      <p class="hint">Pick a search result and we'll fill in the poster, type and genre for you.</p>
-    </div>
+      <div class="holo-grid" id="queue-grid"></div>
+      <div class="empty" id="queue-empty" hidden></div>
+      <p class="foot-note">Tap a poster for the trailer, where it's streaming and more.</p>
 
-    <div class="section-head reveal">
-      <h2>In the queue</h2><span class="count" id="queue-count"></span>
+      <button class="browse-toggle" id="browse-toggle" type="button" aria-expanded="false">
+        <span><b>Browse new releases</b><small>Fresh movies and shows by genre</small></span><span class="chev" aria-hidden="true">&rsaquo;</span>
+      </button>
+      <div id="browse" hidden>
+        <div class="segmented segmented-sm" id="disc-type-row" role="tablist" aria-label="Type">
+          <span class="pill" aria-hidden="true"></span>
+          <button type="button" data-type="movie" class="is-active">Movies</button>
+          <button type="button" data-type="tv">TV shows</button>
+        </div>
+        <div class="chip-row" id="genre-chips" data-lenis-prevent-horizontal></div>
+        <div class="poster-grid" id="discover-grid"></div>
+      </div>
     </div>
-    <div id="queue-rows" class="ticket-list js-stagger"></div>
   </section>
 
-  <!-- PICK -->
-  <section id="screen-pick" class="screen" data-screen="pick" aria-label="Pick">
-    <p class="eyebrow">Can't decide?</p>
-    <h1 class="screen-title">Tonight's <em>pick</em></h1>
-
-    <div class="segmented reveal" id="filter-row" role="tablist" aria-label="Filter">
-      <span class="pill" aria-hidden="true"></span>
-      <button type="button" data-filter="all" class="is-active">All</button>
-      <button type="button" data-filter="movie">Movies</button>
-      <button type="button" data-filter="show">TV shows</button>
+  <!-- TONIGHT -->
+  <section class="screen" id="screen-tonight" data-screen="tonight" aria-label="Tonight">
+    <div class="wrap">
+      <p class="eyebrow">Can't decide?</p>
+      <h1 class="title">Tonight's <em>pick</em></h1>
+      <div class="filters from-row" id="pick-from"></div>
     </div>
-
-    <div class="reel-wrap reveal" id="reel-wrap">
-      <div class="reel" id="reel"></div>
-      <div class="reel-frame" aria-hidden="true"></div>
-      <div class="reel-empty">Your queue is empty &mdash; add a few titles first.</div>
+    <div class="stage" id="stage">
+      <div class="beam" id="beam"></div>
+      <canvas class="dust" id="dust"></canvas>
+      <div class="reel-wrap"><div class="reel" id="reel"></div><div class="reel-frame"></div></div>
+      <div class="curtain curtain-l" id="curtain-l"></div>
+      <div class="curtain curtain-r" id="curtain-r"></div>
+      <div class="valance"><span class="plaque">Tonight's feature</span></div>
+      <div class="stage-empty" id="stage-empty" hidden>Add a few titles to the queue first.</div>
     </div>
-
-    <button class="btn btn-primary btn-xl reveal" id="pick-btn" type="button">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="8.5" cy="8.5" r="1.2" fill="currentColor"/><circle cx="15.5" cy="15.5" r="1.2" fill="currentColor"/><circle cx="15.5" cy="8.5" r="1.2" fill="currentColor"/><circle cx="8.5" cy="15.5" r="1.2" fill="currentColor"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/></svg>
-      <span>Pick for us</span>
-    </button>
-
-    <div id="pick-result"></div>
-
-    <div class="section-head reveal">
-      <h2>Or choose yourself</h2>
+    <div class="wrap">
+      <div class="stage-controls">
+        <button class="btn btn-primary btn-xl magnetic" id="reveal-btn" type="button">Pick for us</button>
+        <button class="btn btn-ghost sound-btn" id="sound-btn" type="button" aria-pressed="false">Sound off</button>
+      </div>
+      <div id="reveal-ticket"></div>
     </div>
-    <div class="empty" id="pick-empty" hidden></div>
-    <div class="poster-grid js-stagger" id="pick-grid"></div>
   </section>
 
-  <!-- DISCOVER -->
-  <section id="screen-discover" class="screen" data-screen="discover" aria-label="Discover">
-    <p class="eyebrow">Find something new</p>
-    <h1 class="screen-title">Discover</h1>
-
-    <div class="segmented reveal" id="disc-mode-row" role="tablist" aria-label="How to discover">
-      <span class="pill" aria-hidden="true"></span>
-      <button type="button" data-mode="swipe" class="is-active">Swipe together</button>
-      <button type="button" data-mode="browse">Browse</button>
-    </div>
-
-    <div id="swipe-panel" class="reveal">
-      <p class="swipe-lede">This week's trending titles. Both say yes and it's in the queue. No one sees a &ldquo;no&rdquo;.</p>
+  <!-- SWIPE -->
+  <section class="screen" id="screen-swipe" data-screen="swipe" aria-label="Swipe">
+    <div class="wrap">
+      <p class="eyebrow">Discover together</p>
+      <h1 class="title">Swipe <em>to match</em></h1>
+      <p class="lede lede-long">Trending this week. You each swipe on your own phone &mdash; when you both say yes, it drops straight into the queue. Nobody sees the other's &ldquo;no&rdquo;.</p>
+      <p class="lede lede-short">Both say yes &rarr; it's in the queue. No one sees a &ldquo;no&rdquo;.</p>
       <div class="swipe">
         <div class="swipe-stack" id="swipe-stack"></div>
         <div class="swipe-actions">
           <button class="round-btn nope" id="swipe-no" type="button" aria-label="No">&#10005;</button>
           <button class="round-btn like" id="swipe-yes" type="button" aria-label="Yes">&#9829;</button>
         </div>
-        <p class="swipe-left" id="swipe-left"></p>
+        <p class="swipe-note">Drag the card, or use the buttons. Tap a card for its details.</p>
       </div>
-    </div>
-
-    <div id="browse-panel" hidden>
-      <div class="segmented segmented-sm" id="disc-type-row" role="tablist" aria-label="Type">
-        <span class="pill" aria-hidden="true"></span>
-        <button type="button" data-type="movie" class="is-active">Movies</button>
-        <button type="button" data-type="tv">TV shows</button>
-      </div>
-
-      <div class="chip-row" id="genre-chips" data-lenis-prevent-horizontal></div>
-
-      <div class="poster-grid" id="discover-grid"></div>
     </div>
   </section>
 
   <!-- WATCHED -->
-  <section id="screen-watched" class="screen" data-screen="watched" aria-label="Watched">
-    <p class="eyebrow">Our history</p>
-    <h1 class="screen-title">Watched <em>together</em></h1>
-
-    <div class="stats reveal" id="watched-stats">
-      <div class="stat"><div class="num" data-count="0" id="stat-count">0</div><div class="label">Watched</div></div>
-      <div class="stat"><div class="num" data-count="0" data-decimals="1" id="stat-avg">0.0</div><div class="label">Avg stars</div></div>
-      <div class="stat"><div class="num" data-count="0" id="stat-fives">0</div><div class="label">Five-star</div></div>
+  <section class="screen" id="screen-watched" data-screen="watched" aria-label="Watched">
+    <div class="wrap">
+      <p class="eyebrow">Our history</p>
+      <h1 class="title">Watched <em>together</em></h1>
+      <div class="wstats" id="w-stats"></div>
+      <button class="wrapped-banner" id="wrapped-open" type="button" hidden></button>
+      <div id="pending-block" hidden>
+        <div class="sub-head"><h2>Waiting on ratings</h2><span class="count" id="pending-count"></span></div>
+        <div id="pending"></div>
+      </div>
+      <div class="sub-head"><h2>Everything we've seen</h2><span class="count" id="watched-count"></span></div>
+      <div class="holo-grid" id="watched-grid"></div>
+      <div class="empty" id="watched-empty" hidden></div>
     </div>
-
-    <button class="wrapped-banner reveal" id="wrapped-open" type="button" hidden></button>
-
-    <div id="pending-block" class="reveal" hidden>
-      <div class="section-head"><h2>Waiting on ratings</h2><span class="count" id="pending-count"></span></div>
-      <div id="pending"></div>
-    </div>
-
-    <div class="section-head reveal"><h2>Everything we've seen</h2><span class="count" id="watched-count"></span></div>
-    <div class="poster-grid js-stagger" id="watched-grid"></div>
   </section>
 
   <!-- WRAPPED (opened from Watched) -->
-  <section id="screen-wrapped" class="screen" data-screen="wrapped" aria-label="Wrapped">
-    <button class="btn btn-ghost btn-sm back-btn" id="wrapped-back" type="button">&larr; Watched</button>
-    <div class="wr-intro">
-      <div class="wr-year" id="wr-year"></div>
-      <h2 class="wr-title" id="wr-title">Watch&middot;Next <em>Wrapped</em></h2>
-      <p class="wr-sub">Your year at the movies, together.</p>
-      <div class="scroll-cue">Scroll <span>&darr;</span></div>
+  <section class="screen" id="screen-wrapped" data-screen="wrapped" aria-label="Wrapped">
+    <div class="wrap">
+      <button class="btn btn-ghost btn-sm back-btn" id="wrapped-back" type="button">&larr; Watched</button>
+      <div class="wr-intro">
+        <div class="wr-year" id="wr-year"></div>
+        <h2 class="title" id="wr-title">Watch&middot;Next <em>Wrapped</em></h2>
+        <p class="wr-sub">Your year at the movies, together.</p>
+        <div class="scroll-cue">Scroll <span>&darr;</span></div>
+      </div>
     </div>
     <div class="strip-pin" id="strip-pin">
-      <div class="strip-head"><span class="wr-kicker">The film strip</span><span class="strip-count" id="strip-count"></span></div>
+      <div class="strip-head wrap"><span class="wr-kicker">The film strip</span><span class="strip-count" id="strip-count"></span></div>
       <div class="strip-track" id="strip-track"></div>
     </div>
-    <div class="wr-stats" id="wr-stats"></div>
-    <p class="wr-sub wr-critic" id="wr-critic"></p>
-    <div class="wr-genre">
-      <span class="wr-kicker">Your genre of the year</span>
-      <div class="genre-word" id="genre-word"></div>
-      <p class="wr-sub" id="genre-sub"></p>
+    <div class="wrap">
+      <div class="wr-stats" id="wr-stats"></div>
+      <p class="wr-sub wr-critic" id="wr-critic"></p>
+      <div class="wr-genre">
+        <span class="wr-kicker">Your genre of the year</span>
+        <div class="genre-word" id="genre-word"></div>
+        <p class="wr-sub" id="genre-sub"></p>
+      </div>
+      <div class="wr-best" id="wr-best">
+        <span class="wr-kicker">Your #1</span>
+        <div class="best-poster" id="best-poster"></div>
+        <div class="best-title" id="best-title"></div>
+        <div class="best-stars" id="best-stars"></div>
+      </div>
+      <div class="share-card" id="share-card"></div>
+      <p class="hint center">Screenshot this card to share it.</p>
     </div>
-    <div class="wr-best" id="wr-best">
-      <span class="wr-kicker">Your #1</span>
-      <div class="best-poster" id="best-poster"></div>
-      <div class="best-title" id="best-title"></div>
-      <div class="best-stars" id="best-stars"></div>
-    </div>
-    <div class="share-card" id="share-card"></div>
-    <p class="hint wr-end">Screenshot this card to share it.</p>
   </section>
 
 </main>
 
 <nav class="dock" id="dock" aria-label="Screens">
-  <span class="dock-indicator" aria-hidden="true"></span>
-  <button class="dock-btn is-active" data-go="add" type="button">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-    <span>Add</span>
+  <span class="dock-indicator" id="dock-ind" aria-hidden="true"></span>
+  <button class="dock-btn" data-go="queue" type="button">
+    <span class="dock-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="7" height="10" rx="1.5"/><rect x="14" y="4" width="7" height="10" rx="1.5"/><line x1="3" y1="19" x2="21" y2="19"/></svg><span class="dock-badge" id="badge-queue" hidden></span></span>
+    <span>Queue</span>
   </button>
-  <button class="dock-btn" data-go="pick" type="button">
-    <span class="dock-icon">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="8.5" cy="8.5" r="1.2" fill="currentColor"/><circle cx="15.5" cy="15.5" r="1.2" fill="currentColor"/><circle cx="15.5" cy="8.5" r="1.2" fill="currentColor"/><circle cx="8.5" cy="15.5" r="1.2" fill="currentColor"/></svg>
-      <span class="dock-badge" id="queue-badge" hidden></span>
-    </span>
-    <span>Pick</span>
+  <button class="dock-btn" data-go="tonight" type="button">
+    <span class="dock-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8a2 2 0 0 0 2-2h14a2 2 0 0 0 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 0-2 2H5a2 2 0 0 0-2-2v-2a2 2 0 0 0 0-4z"/><line x1="15" y1="6" x2="15" y2="18" stroke-dasharray="2 2"/></svg></span>
+    <span>Tonight</span>
   </button>
-  <button class="dock-btn" data-go="discover" type="button">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polygon points="15.5 8.5 13.5 13.5 8.5 15.5 10.5 10.5 15.5 8.5" fill="currentColor" fill-opacity=".25"/></svg>
-    <span>Discover</span>
+  <button class="dock-btn" data-go="swipe" type="button">
+    <span class="dock-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg><span class="dock-badge" id="badge-swipe" hidden></span></span>
+    <span>Swipe</span>
   </button>
   <button class="dock-btn" data-go="watched" type="button">
-    <span class="dock-icon">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
-      <span class="dock-badge" id="watched-badge" hidden></span>
-    </span>
+    <span class="dock-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg><span class="dock-badge" id="badge-watched" hidden></span></span>
     <span>Watched</span>
   </button>
 </nav>
+
+<!-- Detail page (a poster flies in) -->
+<div class="detail" id="detail" hidden data-lenis-prevent>
+  <div class="detail-scroll" id="detail-scroll">
+    <div class="detail-hero"><img class="detail-backdrop" id="detail-backdrop" alt=""><div class="detail-shade"></div></div>
+    <div class="detail-body">
+      <div class="detail-head">
+        <div class="detail-slot" id="detail-slot"></div>
+        <div class="detail-headtext">
+          <div class="admit" id="detail-kicker"></div>
+          <h2 class="detail-title" id="detail-title"></h2>
+          <div class="detail-meta" id="detail-meta"></div>
+        </div>
+      </div>
+      <div class="dr" id="detail-extra"></div>
+      <p class="tagline dr" id="detail-tagline"></p>
+      <p class="overview dr" id="detail-overview"></p>
+      <h3 class="dh dr">Trailer</h3>
+      <div class="trailer dr" id="detail-trailer"></div>
+      <h3 class="dh dr" id="providers-head">Where to watch</h3>
+      <div class="providers dr" id="detail-providers"></div>
+      <p class="small dr">Streaming availability by JustWatch.</p>
+      <div class="detail-actions dr" id="detail-actions"></div>
+    </div>
+  </div>
+  <button class="detail-close" id="detail-close" type="button" aria-label="Close">&#10005;</button>
+</div>
 
 <div class="scrim" id="scrim"></div>
 
@@ -249,7 +251,7 @@
   <div class="sheet-foot" id="rate-foot"></div>
 </div>
 
-<!-- You: your name, sign out -->
+<!-- You: your name, shimmer, sign out -->
 <div class="sheet" id="me-sheet" role="dialog" aria-labelledby="me-title" data-lenis-prevent hidden>
   <div class="sheet-grab" aria-hidden="true"></div>
   <h3 class="sheet-drag" id="me-title">You</h3>
@@ -257,8 +259,9 @@
   <label class="field"><span>Your name</span><input type="text" id="me-name" maxlength="30" autocomplete="given-name" enterkeyhint="done"></label>
   <button class="btn btn-primary btn-xl" id="me-save" type="button">Save</button>
   <p class="sheet-note center" id="me-email"></p>
-  <button class="btn btn-ghost btn-xl" id="me-switch" type="button" hidden></button>
-  <button class="btn btn-ghost btn-xl sheet-signout" id="me-signout" type="button">Sign out</button>
+  <button class="opt opt-plain" id="tilt-btn" type="button" hidden>Poster shimmer on tilt: off</button>
+  <button class="opt opt-plain" id="me-switch" type="button" hidden></button>
+  <button class="opt opt-plain sheet-signout" id="me-signout" type="button">Sign out</button>
 </div>
 
 <!-- It's a match -->
@@ -266,7 +269,7 @@
   <div class="match-posters"><img id="match-a" alt=""><img id="match-b" alt=""><span class="match-heart" aria-hidden="true">&#9829;</span></div>
   <h3 class="match-title">It's a <em>match</em></h3>
   <p class="match-sub" id="match-sub"></p>
-  <button class="btn btn-primary" id="match-close" type="button">Nice!</button>
+  <button class="btn btn-primary" id="match-close" type="button">Keep swiping</button>
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite">
@@ -278,9 +281,9 @@
 <script src="https://cdn.jsdelivr.net/npm/gsap@3.15/dist/gsap.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/gsap@3.15/dist/ScrollTrigger.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/gsap@3.15/dist/SplitText.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/gsap@3.15/dist/Flip.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.15/dist/ScrambleTextPlugin.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/gsap@3.15/dist/Draggable.min.js"></script>
 <script src="https://unpkg.com/lenis@1.3.30/dist/lenis.min.js"></script>
-<script src="app.js?v=4"></script>
+<script src="app.js?v=5"></script>
 </body>
 </html>
