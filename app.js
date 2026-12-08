@@ -16,7 +16,7 @@ const PARAMS = new URLSearchParams(location.search);
 const DEMO = PARAMS.has('demo');
 const YEAR = String(new Date().getFullYear());
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const SCREENS = ['queue', 'tonight', 'swipe', 'watched', 'wrapped']; // wrapped opens from Watched
+const SCREENS = ['queue', 'tonight', 'swipe', 'watched']; // Wrapped opens over Watched
 
 const GENRE_NAMES = {
   28: 'Action', 12: 'Adventure', 16: 'Animation', 35: 'Comedy', 80: 'Crime', 99: 'Documentary',
@@ -404,6 +404,7 @@ function leaveApp() {
   stopLive();
   closeSheet(null, null, true);
   if (detailOpen) closeDetail(null, true);
+  closeWrapped(true);
   resetPeople();
   state.items = [];
   try { renderAll(); } catch (e) { /* nothing to show */ }
@@ -602,7 +603,7 @@ function initSilk() {
   // seconds after changing screens. Otherwise it holds still (the last frame stays).
   gsap.ticker.add(() => {
     if (document.hidden) return;
-    if (document.body.classList.contains('on-gate') || current === 'wrapped' || performance.now() < silkAwakeUntil) draw();
+    if (document.body.classList.contains('on-gate') || wrappedOpen || performance.now() < silkAwakeUntil) draw();
   });
 }
 
@@ -1473,6 +1474,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
   if (detailOpen) closeDetail();
   else if (openSheetId) closeSheet();
+  else if (wrappedOpen) closeWrapped();
 });
 
 // ============================================================
@@ -1538,7 +1540,7 @@ function afterFirstLoad() {
   if (nameWanted) setTimeout(maybeAskName, REDUCED ? 0 : 1200);
 }
 function maybeAskName() {
-  if (!nameWanted || openSheetId || detailOpen || !$('#match').hidden || !state.me || revealBusy) return;
+  if (!nameWanted || openSheetId || detailOpen || wrappedOpen || !$('#match').hidden || !state.me || revealBusy) return;
   nameWanted = false;
   openMe(true);
 }
@@ -1593,13 +1595,11 @@ function renderWrappedBanner(done) {
     + '<div><div class="wb-k">It\'s ready</div><div class="wb-t">Your ' + YEAR + ' Wrapped</div><div class="wb-s">' + yr.length + ' titles, one couch. Tap to play.</div></div><span class="wb-arrow" aria-hidden="true">&rarr;</span>';
 }
 $('#pending').addEventListener('click', (e) => { const b = e.target.closest('[data-rate]'); if (b) openRate(byId(b.dataset.rate)); });
-$('#wrapped-open').addEventListener('click', () => showScreen('wrapped'));
-$('#wrapped-back').addEventListener('click', () => showScreen('watched'));
+$('#wrapped-open').addEventListener('click', openWrapped);
 
 // ============================================================
 //  Wrapped: your year together, from watch dates and both ratings
 // ============================================================
-let wrappedCtx = null;
 const RUNTIME_KEY = 'watchnext-runtimes';
 let runtimes = {};
 try { runtimes = JSON.parse(localStorage.getItem(RUNTIME_KEY)) || {}; } catch (e) { runtimes = {}; }
@@ -1636,13 +1636,19 @@ function renderWrapped() {
   $('#strip-track').innerHTML = films.map((f) => '<div class="frame"><div class="frame-art">' + posterImg(f) + '</div><div class="frame-meta"><b>' + MONTHS[+dateOf(f).slice(5, 7) - 1] + '</b><span class="frame-stars">' + starsText(Math.round(avgOf(f))) + '</span></div></div>').join('');
   $('#wr-stats').innerHTML = [[films.length, 0, 'Watched together', ''], [0, 1, 'Hours of movies', 'wr-hours'], [avg, 1, 'Average stars', ''], [same, 0, 'Same-score nights', '']]
     .map(([n, d, l, id]) => '<div class="wr-stat"><div class="n"' + (id ? ' id="' + id + '"' : '') + ' data-n="' + n + '" data-d="' + d + '">0</div><div class="l">' + l + '</div></div>').join('');
-  const critic = $('#wr-critic');
-  critic.hidden = dual.length < 2 || !pe;
-  if (!critic.hidden) {
+  $('#slide-critic').hidden = dual.length < 2 || !pe;
+  if (dual.length >= 2 && pe) {
     const a = dual.reduce((s, f) => s + myStars(f), 0) / dual.length;
     const b = dual.reduce((s, f) => s + partnerStars(f), 0) / dual.length;
-    critic.innerHTML = Math.abs(a - b) < 0.05 ? 'You rate things exactly alike. Suspicious.'
-      : 'Tougher critic: <b>' + esc(a < b ? nameOf(state.me) : nameOf(pe)) + '</b>, ' + Math.min(a, b).toFixed(1) + '★ average vs ' + Math.max(a, b).toFixed(1) + '★';
+    const big = (email) => '<span class="avatar critic-av" data-tone="' + toneOf(email) + '">' + esc(initialOf(email)) + '</span>';
+    if (Math.abs(a - b) < 0.05) {
+      $('#wr-critic').innerHTML = '<div class="critic-pair">' + big(state.me) + big(pe) + '</div><div class="critic-name">It\'s a tie</div>'
+        + '<p class="wr-sub">You both average ' + a.toFixed(1) + '★. You rate things exactly alike. Suspicious.</p>';
+    } else {
+      const tough = a < b ? state.me : pe, soft = a < b ? pe : state.me;
+      $('#wr-critic').innerHTML = '<div class="critic-pair">' + big(tough) + '</div><div class="critic-name">' + esc(nameOf(tough)) + '</div>'
+        + '<p class="wr-sub">' + Math.min(a, b).toFixed(1) + '★ on average, vs ' + Math.max(a, b).toFixed(1) + '★ from ' + esc(nameOf(soft)) + '.</p>';
+    }
   }
   $('#genre-word').textContent = top;
   $('#genre-sub').textContent = (genres[top] || 0) + ' of your ' + films.length + ' were ' + top.toLowerCase() + '.';
@@ -1666,34 +1672,104 @@ function renderWrapped() {
   });
   return true;
 }
-function initWrappedMotion() {
-  const yearSplit = SplitText.create('#wr-year', { type: 'chars' });
-  gsap.from(yearSplit.chars, { yPercent: 60, autoAlpha: 0, rotationX: -90, stagger: M(0.08), duration: M(1), ease: 'expo.out', delay: M(0.2) });
-  const titleSplit = SplitText.create('#wr-title', { type: 'words,chars' });
-  gsap.from(titleSplit.chars, { autoAlpha: 0, y: 30, stagger: M(0.025), duration: M(0.7), ease: 'expo.out', delay: M(0.5) });
-  gsap.from('.wr-intro .wr-sub, .scroll-cue', { autoAlpha: 0, y: 12, stagger: M(0.1), duration: M(0.6), delay: M(0.8) });
-
-  const track = $('#strip-track');
-  $$('.frame-art', track).forEach((img, i) => gsap.set(img, { rotation: i % 2 ? 1.5 : -1.5 }));
-  const dist = () => Math.max(0, track.scrollWidth - window.innerWidth + 40);
-  if (!REDUCED) gsap.to(track, { x: () => -dist(), ease: 'none', scrollTrigger: { trigger: '#strip-pin', start: 'top top', end: () => '+=' + dist(), pin: true, scrub: 1, invalidateOnRefresh: true } });
-
-  $$('#wr-stats .n').forEach((el) => {
-    const o = { v: 0 };
-    ScrollTrigger.create({ trigger: el, start: 'top 90%', once: true, onEnter: () => {
-      el.dataset.counted = '1';
-      gsap.to(o, { v: +el.dataset.n, duration: M(1.6), ease: 'power2.out', onUpdate: () => { el.textContent = o.v.toFixed(+el.dataset.d); } });
-      gsap.from(el.parentElement, { y: 30, autoAlpha: 0, duration: M(0.7) });
-    } });
-  });
-  if (REDUCED) return;
-  const g = SplitText.create('#genre-word', { type: 'chars' });
-  gsap.from(g.chars, { yPercent: () => rand(-160, 160), xPercent: () => rand(-60, 60), rotation: () => rand(-50, 50), autoAlpha: 0, stagger: 0.05, duration: 1, ease: 'back.out(1.6)',
-    scrollTrigger: { trigger: '#genre-word', start: 'top 82%' } });
-  gsap.fromTo('#best-poster', { scale: 0.7, rotation: -6, autoAlpha: 0.4 }, { scale: 1, rotation: 0, autoAlpha: 1, ease: 'none',
-    scrollTrigger: { trigger: '#wr-best', start: 'top 85%', end: 'center 55%', scrub: 1 } });
-  gsap.from('#share-card', { y: 80, rotation: 4, autoAlpha: 0, duration: 1, ease: 'expo.out', scrollTrigger: { trigger: '#share-card', start: 'top 90%' } });
+// Full-screen slides: tap the right side (or swipe left) for the next one, the left side to go back.
+let wrappedOpen = false, storySlides = [], storyI = 0, storyCtx = null;
+function openWrapped() {
+  if (wrappedOpen || !renderWrapped()) return;
+  wrappedOpen = true;
+  storySlides = $$('#wrapped .slide').filter((s) => !s.hidden);
+  $('#story-bars').innerHTML = storySlides.map(() => '<span><i></i></span>').join('');
+  const w = $('#wrapped');
+  w.hidden = false;
+  document.body.classList.add('on-story');
+  lockScroll(true);
+  gsap.fromTo(w, { autoAlpha: 0 }, { autoAlpha: 1, duration: M(0.35) });
+  showSlide(0);
 }
+function closeWrapped(instant) {
+  if (!wrappedOpen) return;
+  wrappedOpen = false;
+  const w = $('#wrapped');
+  const done = () => {
+    if (storyCtx) { storyCtx.revert(); storyCtx = null; }
+    w.hidden = true;
+    document.body.classList.remove('on-story');
+    lockScroll(false);
+    wakeSilk(1500);
+  };
+  if (instant) { gsap.set(w, { autoAlpha: 0 }); done(); return; }
+  gsap.to(w, { autoAlpha: 0, duration: M(0.3), onComplete: done });
+}
+function showSlide(i) {
+  if (i < 0) i = 0;
+  if (i >= storySlides.length) { closeWrapped(); return; }
+  if (storyCtx) { storyCtx.revert(); storyCtx = null; }
+  const back = i < storyI;
+  storyI = i;
+  storySlides.forEach((s, k) => s.classList.toggle('is-on', k === i));
+  $$('#story-bars i').forEach((bar, k) => {
+    gsap.killTweensOf(bar);
+    if (k === i) gsap.fromTo(bar, { width: back ? '100%' : '0%' }, { width: '100%', duration: M(0.4), ease: 'power2.out' });
+    else gsap.set(bar, { width: k < i ? '100%' : '0%' });
+  });
+  $('#story-prev').disabled = i === 0;
+  const s = storySlides[i];
+  storyCtx = gsap.context(() => slideMotion(s), s);
+}
+function slideMotion(s) {
+  gsap.from(s.children, { autoAlpha: 0, y: 18, stagger: M(0.08), duration: M(0.5), ease: 'expo.out' });
+  if (s.classList.contains('s-intro')) {
+    // The year has gradient-clipped text, which breaks if split into letters: animate it whole.
+    gsap.from('#wr-year', { yPercent: 30, scale: 0.7, autoAlpha: 0, filter: 'blur(14px)', duration: M(1.1), ease: 'expo.out', delay: M(0.1) });
+    const titleSplit = SplitText.create('#wr-title', { type: 'words,chars' });
+    gsap.from(titleSplit.chars, { autoAlpha: 0, y: 30, stagger: M(0.025), duration: M(0.7), ease: 'expo.out', delay: M(0.45) });
+  }
+  if (s.classList.contains('s-strip')) {
+    // The film strip pans by itself, back and forth, so there's nothing to scroll.
+    const track = $('#strip-track'), view = $('.strip-view', s);
+    $$('.frame-art', track).forEach((img, k) => gsap.set(img, { rotation: k % 2 ? 1.5 : -1.5 }));
+    gsap.from($$('.frame', track), { autoAlpha: 0, x: 60, stagger: M(0.06), duration: M(0.6), ease: 'expo.out' });
+    const dist = Math.max(0, track.scrollWidth - view.clientWidth);
+    if (dist && !REDUCED) gsap.fromTo(track, { x: 0 }, { x: -dist, duration: Math.max(4, dist / 70), ease: 'sine.inOut', yoyo: true, repeat: -1, delay: 1 });
+  }
+  if (s.classList.contains('s-stats')) {
+    $$('#wr-stats .n').forEach((el, k) => {
+      const o = { v: 0 };
+      el.dataset.counted = '1';
+      el.textContent = (0).toFixed(+el.dataset.d);
+      gsap.to(o, { v: () => +el.dataset.n, duration: M(1.5), delay: M(0.2 + k * 0.12), ease: 'power2.out', onUpdate: () => { el.textContent = o.v.toFixed(+el.dataset.d); } });
+    });
+    gsap.from('.wr-stat', { scale: 0.85, autoAlpha: 0, stagger: M(0.1), duration: M(0.6), ease: 'back.out(1.8)' });
+  }
+  if (s.classList.contains('s-critic')) {
+    gsap.from('.critic-av', { scale: 0, rotation: -30, stagger: M(0.12), duration: M(0.7), ease: 'back.out(2)', delay: M(0.15) });
+  }
+  if (s.classList.contains('s-genre') && !REDUCED) {
+    const g = SplitText.create('#genre-word', { type: 'chars' });
+    gsap.from(g.chars, { yPercent: () => rand(-160, 160), xPercent: () => rand(-60, 60), rotation: () => rand(-50, 50), autoAlpha: 0, stagger: 0.05, duration: 1, ease: 'back.out(1.6)', delay: 0.15 });
+  }
+  if (s.classList.contains('s-best')) {
+    gsap.fromTo('#best-poster', { scale: 0.6, rotation: -8, autoAlpha: 0 }, { scale: 1, rotation: 0, autoAlpha: 1, duration: M(0.9), ease: 'back.out(1.6)', delay: M(0.1) });
+    if (!REDUCED) setTimeout(() => { if (wrappedOpen && storySlides[storyI] === s) sparkle($('#best-poster')); }, 700);
+  }
+  if (s.classList.contains('s-share')) {
+    gsap.from('#share-card', { y: 60, rotation: 4, autoAlpha: 0, duration: M(0.9), ease: 'expo.out' });
+  }
+}
+$('#story-next').addEventListener('click', () => { haptic(5); showSlide(storyI + 1); });
+$('#story-prev').addEventListener('click', () => { haptic(5); showSlide(storyI - 1); });
+$('#wrapped-close').addEventListener('click', () => closeWrapped());
+$('#wrapped-done').addEventListener('click', () => closeWrapped());
+(() => {
+  let sx = 0, sy = 0;
+  const w = $('#wrapped');
+  w.addEventListener('touchstart', (e) => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
+  w.addEventListener('touchend', (e) => {
+    const t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy;
+    if (dy > 90 && Math.abs(dx) < dy) closeWrapped();          // pull down to close
+    else if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) showSlide(storyI + (dx < 0 ? 1 : -1));
+  });
+})();
 
 // ============================================================
 //  Swipe together: when you've both said yes, it goes straight into the queue
@@ -1838,16 +1914,14 @@ $('#match-close').addEventListener('click', hideMatch);
 //  Navigation
 // ============================================================
 function moveIndicator(name, instant) {
-  const btn = $('.dock-btn[data-go="' + (name === 'wrapped' ? 'watched' : name) + '"]');
+  const btn = $('.dock-btn[data-go="' + name + '"]');
   $$('.dock-btn').forEach((b) => b.classList.toggle('is-active', b === btn));
   if (!btn.offsetWidth) return;
   gsap.to('#dock-ind', { left: btn.offsetLeft, width: btn.offsetWidth, duration: instant ? 0 : M(0.5), ease: 'expo.out' });
 }
 function showScreen(name, instant) {
   if (!SCREENS.includes(name)) name = 'queue';
-  if (name === 'wrapped' && wrappedFilms().length < 3) name = 'watched';
   if (name === current) { if (lenis) lenis.scrollTo(0, { duration: 0.8 }); else window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
-  if (current === 'wrapped' && wrappedCtx) { wrappedCtx.revert(); wrappedCtx = null; }
   hideSugg();
   $$('.screen').forEach((s) => s.classList.toggle('is-active', s.dataset.screen === name));
   current = name;
@@ -1857,10 +1931,9 @@ function showScreen(name, instant) {
   scrollTop();
   const scr = $('#screen-' + name);
   if (name === 'tonight') { sizeDust(); if (!curtainsOpen && !revealBusy) idleReel(); }
-  if (name === 'wrapped') { renderWrapped(); wrappedCtx = gsap.context(initWrappedMotion, scr); }
   if (name === 'swipe') loadDeck(!!state.deck);
   if (name === 'queue' && !$('#browse').hidden) movePill('#disc-type-row', true);
-  if (name !== 'wrapped') gsap.fromTo($$('.wrap > *, .stage', scr).filter((el) => !el.hidden && el.id !== 'browse'), { autoAlpha: 0, y: 18 },
+  gsap.fromTo($$('.wrap > *, .stage', scr).filter((el) => !el.hidden && el.id !== 'browse'), { autoAlpha: 0, y: 18 },
     { autoAlpha: 1, y: 0, stagger: M(0.04), duration: M(0.5), ease: 'power3.out', clearProps: 'opacity,visibility,transform' });
   ScrollTrigger.refresh();
   if (state.loaded) refreshAll();
@@ -1930,7 +2003,7 @@ function init() {
   renderAll();
   const start = location.hash.slice(1);
   current = null;
-  showScreen(SCREENS.includes(start) && start !== 'wrapped' ? start : (start === 'wrapped' ? 'watched' : 'queue'), true);
+  showScreen(SCREENS.includes(start) ? start : (start === 'wrapped' ? 'watched' : 'queue'), true);
   refreshAll();
 }
 // Signed in already (this phone remembers you)? Straight in. Otherwise, the sign-in screen.

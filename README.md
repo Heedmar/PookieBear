@@ -15,7 +15,7 @@ The dock at the bottom has four screens: **Queue · Tonight · Swipe · Watched*
 - **Swipe**: this week's trending titles. When you've both said yes, it goes straight into the queue with an "It's a match" moment. Nobody sees the other's no.
 - **Watched**: titles waiting on ratings, then everything you've watched with both scores.
 - **Blind ratings**: you each rate in secret on your own phone. Once you've both locked in, you flip the cards over to see both scores. The database itself hides the other person's stars until then.
-- **Wrapped**: once there are 3+ titles this year, a banner on Watched opens your year: a film strip, hours of movies, the tougher critic, genre of the year, your #1 and a card to screenshot.
+- **Wrapped**: once there are 3+ titles this year, a banner on Watched opens your year as full-screen slides you tap through (or swipe): a film strip, hours of movies, the tougher critic, genre of the year, your #1 and a card to screenshot.
 - Tap your name (top right) to change it, turn the tilt shimmer on or off, or sign out.
 
 ## How it's built

@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://unpkg.com/lenis@1.3.30/dist/lenis.css">
-<link rel="stylesheet" href="style.css?v=5">
+<link rel="stylesheet" href="style.css?v=6">
 <script>
   // Content starts hidden so the intro animation doesn't flash. Failsafe: show it anyway after 3s.
   setTimeout(function () { document.documentElement.classList.remove('js'); }, 3000);
@@ -156,41 +156,52 @@
     </div>
   </section>
 
-  <!-- WRAPPED (opened from Watched) -->
-  <section class="screen" id="screen-wrapped" data-screen="wrapped" aria-label="Wrapped">
-    <div class="wrap">
-      <button class="btn btn-ghost btn-sm back-btn" id="wrapped-back" type="button">&larr; Watched</button>
-      <div class="wr-intro">
-        <div class="wr-year" id="wr-year"></div>
-        <h2 class="title" id="wr-title">Watch&middot;Next <em>Wrapped</em></h2>
-        <p class="wr-sub">Your year at the movies, together.</p>
-        <div class="scroll-cue">Scroll <span>&darr;</span></div>
-      </div>
-    </div>
-    <div class="strip-pin" id="strip-pin">
-      <div class="strip-head wrap"><span class="wr-kicker">The film strip</span><span class="strip-count" id="strip-count"></span></div>
-      <div class="strip-track" id="strip-track"></div>
-    </div>
-    <div class="wrap">
+</main>
+
+<!-- WRAPPED: your year as full-screen slides you tap through (opened from Watched) -->
+<div class="story" id="wrapped" role="dialog" aria-label="Your year, Wrapped" hidden>
+  <div class="story-bars" id="story-bars" aria-hidden="true"></div>
+  <div class="story-slides">
+    <section class="slide s-intro">
+      <div class="wr-year" id="wr-year"></div>
+      <h2 class="title" id="wr-title">Watch&middot;Next <em>Wrapped</em></h2>
+      <p class="wr-sub">Your year at the movies, together.</p>
+      <p class="tap-cue">Tap to start <span>&rarr;</span></p>
+    </section>
+    <section class="slide s-strip">
+      <span class="wr-kicker">The film strip</span>
+      <div class="strip-count" id="strip-count"></div>
+      <div class="strip-view"><div class="strip-track" id="strip-track"></div></div>
+    </section>
+    <section class="slide s-stats">
+      <span class="wr-kicker">By the numbers</span>
       <div class="wr-stats" id="wr-stats"></div>
-      <p class="wr-sub wr-critic" id="wr-critic"></p>
-      <div class="wr-genre">
-        <span class="wr-kicker">Your genre of the year</span>
-        <div class="genre-word" id="genre-word"></div>
-        <p class="wr-sub" id="genre-sub"></p>
-      </div>
-      <div class="wr-best" id="wr-best">
-        <span class="wr-kicker">Your #1</span>
-        <div class="best-poster" id="best-poster"></div>
-        <div class="best-title" id="best-title"></div>
-        <div class="best-stars" id="best-stars"></div>
-      </div>
+    </section>
+    <section class="slide s-critic" id="slide-critic">
+      <span class="wr-kicker">The tougher critic</span>
+      <div class="wr-critic" id="wr-critic"></div>
+    </section>
+    <section class="slide s-genre">
+      <span class="wr-kicker">Your genre of the year</span>
+      <div class="genre-word" id="genre-word"></div>
+      <p class="wr-sub" id="genre-sub"></p>
+    </section>
+    <section class="slide s-best">
+      <span class="wr-kicker">Your #1</span>
+      <div class="best-poster" id="best-poster"></div>
+      <div class="best-title" id="best-title"></div>
+      <div class="best-stars" id="best-stars"></div>
+    </section>
+    <section class="slide s-share">
       <div class="share-card" id="share-card"></div>
       <p class="hint center">Screenshot this card to share it.</p>
-    </div>
-  </section>
-
-</main>
+      <button class="btn btn-primary story-done" id="wrapped-done" type="button">Done</button>
+    </section>
+  </div>
+  <button class="story-tap prev" id="story-prev" type="button" aria-label="Previous"></button>
+  <button class="story-tap next" id="story-next" type="button" aria-label="Next"></button>
+  <button class="story-close" id="wrapped-close" type="button" aria-label="Close">&#10005;</button>
+</div>
 
 <nav class="dock" id="dock" aria-label="Screens">
   <span class="dock-indicator" id="dock-ind" aria-hidden="true"></span>
@@ -284,6 +295,6 @@
 <script src="https://cdn.jsdelivr.net/npm/gsap@3.15/dist/ScrambleTextPlugin.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/gsap@3.15/dist/Draggable.min.js"></script>
 <script src="https://unpkg.com/lenis@1.3.30/dist/lenis.min.js"></script>
-<script src="app.js?v=5"></script>
+<script src="app.js?v=6"></script>
 </body>
 </html>
